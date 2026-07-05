@@ -1,0 +1,174 @@
+# FoodBridge — Master Build Prompt for Antigravity
+
+Paste this entire document into Antigravity as your project brief. It's written so the agent can plan, build, and self-test the full application in one coherent pass.
+
+---
+
+## 1. Project Overview
+
+Build a full-stack web application called **FoodBridge** — a surplus food rescue network that connects restaurants, bakeries, and cafeterias with NGOs and shelters, so surplus food gets donated before it expires instead of thrown away.
+
+Two user roles:
+- **Donor** (restaurant, bakery, cafeteria) — posts surplus food listings.
+- **Recipient** (NGO, shelter) — browses and claims nearby listings.
+
+The core differentiator: every listing has a **predicted expiry window**, and listings are sorted by urgency, not just recency. This is the most important feature — build and test it carefully.
+
+---
+
+## 2. Tech Stack
+
+- **Frontend:** React (with Tailwind CSS for styling)
+- **Backend:** Node.js with Express
+- **Database:** PostgreSQL
+- **Authentication:** JWT-based sessions with bcrypt password hashing
+- **Notifications:** In-app notification feed (no external SMS/email service needed for MVP)
+
+---
+
+## 3. Design System
+
+### Color Palette
+- **Primary (action/brand):** Deep green `#1B7A43` — represents food, growth, sustainability
+- **Secondary (urgency/alerts):** Warm amber `#F0A83C` — used for "claim soon" flags
+- **Danger (expiring very soon):** Coral red `#E5533D`
+- **Background:** Off-white `#FAF9F6`
+- **Text primary:** Charcoal `#212421`
+- **Text secondary:** Slate gray `#6B7280`
+- **Success/confirmed:** Muted teal `#2C9A8F`
+
+### Typography
+- **Headings:** Inter or Poppins, semi-bold
+- **Body:** Inter, regular, 16px base size
+- **Numbers/stats (dashboard):** Slightly larger, bold, tabular figures for alignment
+
+### Design Patterns
+- Card-based layout for food listings (image/icon, food type, quantity, urgency badge, distance, "Claim" button)
+- Urgency badge uses color coding: green (>12 hrs left), amber (2–12 hrs left), red (<2 hrs left)
+- Rounded corners (8–12px radius), soft shadows, generous white space — avoid a cluttered, dense UI
+- Mobile-first responsive design — most restaurant staff will use this on a phone during a shift
+- Use skeleton loaders (not spinners) while data loads, for a more polished feel
+
+### Animation & Motion Design
+The interface should feel alive and premium, not static. Use Framer Motion (React) for all animations. Specifics:
+
+- **Page load:** Hero section elements (headline, subheading, CTA buttons) fade in and slide up sequentially with a staggered delay (~80ms between each element), not all at once.
+- **Impact counter (landing page):** Numbers count up from 0 to their real value when the section scrolls into view (a "counting" animation), not a static number appearing instantly.
+- **Listing cards:** Fade + slide in on load, staggered by list position. On hover, a subtle scale-up (1.02x) and shadow lift for tactile feedback.
+- **Urgency badge:** The "urgent" (red) badge should have a slow, gentle pulse animation to draw the eye — not jarring or fast, just enough to signal attention without feeling alarming.
+- **Buttons:** Micro-interactions on hover/click — slight scale down on press, smooth color transition (200–250ms ease), never an instant/hard color snap.
+- **Page transitions:** Smooth fade/slide between routes (landing → login → dashboard) instead of a hard reload feel.
+- **Claim action:** When a Recipient claims a listing, show a satisfying confirmation animation — a checkmark that draws itself, or the card smoothly transitioning color/state — so the action feels rewarding, not just a silent database update.
+- **Dashboard stat cards:** Numbers animate up on first load, same as the landing page counter, so stats feel dynamic rather than pasted in.
+- **Scroll-triggered reveals:** "How it works" section elements should fade/slide into view as the user scrolls to them, not appear all at once on page load.
+
+Keep all animations fast and purposeful (150–400ms range) — the goal is a polished, premium feel, never a laggy or distracting one. Nothing should block interactivity while animating.
+
+### Visual Style Goal
+The overall interface should feel modern, warm, and trustworthy — closer to a well-funded consumer startup (think Notion, Linear, or a top-tier nonprofit site) than a generic hackathon template. Use large, confident typography, plenty of breathing room, soft gradients behind hero sections (subtle green-to-cream gradient, not flat color), and high-quality iconography (Lucide icons) instead of emoji or clipart. Every screen should look intentionally designed, not assembled from default component styles.
+
+---
+
+## 4. Landing Page
+
+Build a public landing page (no login required) with:
+- Hero section: headline ("Rescue surplus food before it's too late"), subheading explaining the mission in one sentence, two CTA buttons — "I'm a Donor" and "I'm an NGO" — both leading to signup
+- A live-updating impact counter section: "X kg of food saved" and "Y meals provided" (pull from real database aggregates, not hardcoded numbers)
+- A "How it works" 3-step visual section (Post → Match → Pickup)
+- Footer with mission statement and contact info
+
+---
+
+## 5. Authentication
+
+Build proper signup/login with:
+- **Signup:** email, password, role selection (Donor or Recipient), organization name, location (address or lat/long)
+- **Password security:** hash with bcrypt before storing, never store plaintext
+- **Login:** issue a JWT on successful login, store it client-side, attach it as a Bearer token on all authenticated requests
+- **Protected routes:** dashboard and all API endpoints beyond public listing views require a valid JWT
+- **Role-based access:** Donors should only see their own listings and claim history; Recipients should only see available listings near them and their own claim history
+- Include basic validation (email format, password minimum length) and clear error messages on failed login/signup
+
+---
+
+## 6. Database Schema
+
+Design and implement these core tables:
+
+**users**
+- id, email, password_hash, role (donor/recipient), organization_name, address, latitude, longitude, created_at
+
+**listings**
+- id, donor_id (foreign key to users), food_type, description, quantity, quantity_unit, predicted_expiry_at, urgency_level (derived: safe/soon/urgent), status (available/claimed/completed/expired), created_at
+
+**claims**
+- id, listing_id (foreign key), recipient_id (foreign key to users), claimed_at, scheduled_pickup_time, status (pending/confirmed/completed/cancelled)
+
+**notifications**
+- id, user_id, message, related_listing_id, read (boolean), created_at
+
+Set up proper foreign key constraints and indexes on frequently queried fields (donor_id, recipient_id, status, predicted_expiry_at).
+
+---
+
+## 7. Expiry Prediction Logic
+
+Implement a simple rule-based prediction function (no ML model needed for MVP) that takes `food_type` and returns a safe consumption window:
+- Cooked/prepared food (rice, curry, hot meals) → 3–4 hours from posting
+- Baked goods (bread, pastries) → 24 hours
+- Dairy/refrigerated items → 24–48 hours
+- Canned/packaged/dry goods → 7+ days
+
+Store this as a lookup table/config, not hardcoded inline, so it's easy to adjust. Use it to auto-calculate `predicted_expiry_at` when a listing is created, and derive `urgency_level` dynamically based on time remaining.
+
+---
+
+## 8. Dashboard Functionality
+
+### Donor Dashboard
+- "Post New Listing" form (food type dropdown, quantity, optional notes/photo)
+- List of their active listings with live countdown timers and current status
+- History of past donations with claim/completion status
+- Simple stats: total kg donated, total listings posted, completion rate
+
+### Recipient Dashboard
+- Browse available listings near them, sorted by urgency first, then distance
+- Filter by food type and distance radius
+- "Claim" button that creates a claim record and schedules a pickup window (simple date/time picker)
+- History of past claims with status
+- Simple stats: total kg received, total pickups completed
+
+### Shared
+- Notification feed (new nearby listings for recipients, claim confirmations for donors)
+- Both sides can mark a claim as "Picked Up" to close the loop and update the impact counters on the landing page
+
+---
+
+## 9. API Structure
+
+Build a clean REST API, roughly:
+- `POST /api/auth/signup`, `POST /api/auth/login`
+- `GET /api/listings` (with query params for filtering/sorting), `POST /api/listings`, `PATCH /api/listings/:id`
+- `POST /api/claims`, `PATCH /api/claims/:id` (for status updates)
+- `GET /api/dashboard/stats` (role-aware aggregate stats)
+- `GET /api/notifications`, `PATCH /api/notifications/:id/read`
+
+---
+
+## 10. Build & Verification Instructions for the Agent
+
+After building each major piece, verify it end-to-end in the browser before moving on:
+1. Sign up as a Donor, confirm login works, confirm JWT persists across page reload.
+2. Post a test listing, confirm it appears with the correct predicted expiry and urgency color.
+3. Sign up as a Recipient (separate session), confirm the listing appears sorted correctly by urgency.
+4. Claim the listing, confirm the Donor's dashboard reflects the claim status change.
+5. Mark it as picked up from both sides, confirm the landing page impact counter updates.
+6. Test on a narrow mobile viewport to confirm responsive layout holds up.
+
+If any step fails, fix the underlying code and re-run the same test before proceeding — don't move to the next feature with a known broken step.
+
+---
+
+## 11. Deliverable
+
+A fully functional, deployed (or locally runnable) full-stack app with: working landing page, working signup/login with real authentication, a real database with the schema above, and fully functional role-based dashboards — all matching the color scheme and design patterns specified above.
